@@ -28,6 +28,23 @@ pub struct ProviderHealth {
     pub discovered_models: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutoConfigAssignment {
+    pub agent_id: String,
+    pub agent_name: String,
+    pub provider_id: String,
+    pub model_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutoConfigReport {
+    pub provider_id: String,
+    pub provider_name: String,
+    pub updated_agents: usize,
+    pub discovered_models: Vec<String>,
+    pub assignments: Vec<AutoConfigAssignment>,
+}
+
 pub struct ProviderManager {
     db: Arc<Database>,
     vault: Arc<CredentialVault>,
@@ -44,6 +61,59 @@ impl ProviderManager {
                 .build()
                 .unwrap_or_default(),
         }
+    }
+
+    /// Idempotently ensures Kilo Code Gateway and OpenCode Gateway (Zen) exist in SQLite
+    /// even when upgrading from v1.0.0.
+    pub fn ensure_default_gateways(&self) -> AppResult<()> {
+        let existing = self.db.list_providers()?;
+        let now = chrono::Utc::now();
+        if !existing.iter().any(|p| p.id == "prov-kilo-gateway") {
+            self.db.upsert_provider(&ProviderConfig {
+                id: "prov-kilo-gateway".into(),
+                name: "Kilo Code Gateway".into(),
+                kind: ProviderKind::CustomOpenAi,
+                base_url: "https://api.kilo.ai/api/gateway".into(),
+                default_model: "kilo/auto-free".into(),
+                available_models: vec![
+                    "kilo/auto-free".into(),
+                    "kilo/auto".into(),
+                    "anthropic/claude-sonnet-4".into(),
+                    "openai/gpt-4o".into(),
+                    "google/gemini-2.5-pro".into(),
+                    "deepseek/deepseek-r1".into(),
+                ],
+                enabled: true,
+                is_local: false,
+                is_agent_runtime: false,
+                has_api_key: false,
+                timeout_secs: 90,
+                created_at: now,
+            })?;
+        }
+        if !existing.iter().any(|p| p.id == "prov-opencode-gateway") {
+            self.db.upsert_provider(&ProviderConfig {
+                id: "prov-opencode-gateway".into(),
+                name: "OpenCode Gateway (Zen)".into(),
+                kind: ProviderKind::CustomOpenAi,
+                base_url: "https://opencode.ai/zen/v1".into(),
+                default_model: "gpt-5-nano".into(),
+                available_models: vec![
+                    "gpt-5-nano".into(),
+                    "claude-sonnet-4".into(),
+                    "gemini-2.5-pro".into(),
+                    "qwen3-coder".into(),
+                    "big-pickle".into(),
+                ],
+                enabled: true,
+                is_local: false,
+                is_agent_runtime: false,
+                has_api_key: false,
+                timeout_secs: 90,
+                created_at: now,
+            })?;
+        }
+        Ok(())
     }
 
     pub fn vault_key_for_provider(provider_id: &str) -> String {
@@ -70,6 +140,7 @@ impl ProviderManager {
         Ok(())
     }
 
+    /// Tests connectivity and discovers available models dynamically.
     pub async fn test_and_discover(&self, provider_id: &str) -> AppResult<ProviderHealth> {
         let providers = self.db.list_providers()?;
         let mut provider = providers
@@ -85,7 +156,7 @@ impl ProviderManager {
                     let ver = String::from_utf8_lossy(&output.unwrap().stdout).trim().to_string();
                     format!("Kilo Code runtime detected ({})", ver)
                 } else {
-                    "Kilo Code CLI not found in PATH (install Kilo Code or configure MCP bridge)".into()
+                    "Kilo Code CLI not found in PATH (use Kilo Code Gateway above for instant API access)".into()
                 };
                 return Ok(ProviderHealth {
                     provider_id: provider.id,
@@ -117,7 +188,7 @@ impl ProviderManager {
                     message: if cli_ok {
                         "OpenCode CLI detected and ready".into()
                     } else {
-                        "OpenCode server/CLI not running. Start `opencode serve` or install OpenCode CLI.".into()
+                        "OpenCode local server not running (use OpenCode Gateway (Zen) above for instant API access)".into()
                     },
                     discovered_models: vec!["opencode-default".into()],
                 });
@@ -197,10 +268,11 @@ impl ProviderManager {
                         let body: serde_json::Value = r.json().await.unwrap_or_default();
                         let models: Vec<String> = body["data"]
                             .as_array()
+                            .or_else(|| body["models"].as_array())
                             .map(|arr| {
                                 arr.iter()
-                                    .filter_map(|m| m["id"].as_str().map(String::from))
-                                    .take(40)
+                                    .filter_map(|m| m["id"].as_str().or_else(|| m["name"].as_str()).map(String::from))
+                                    .take(60)
                                     .collect()
                             })
                             .unwrap_or_else(|| provider.available_models.clone());
@@ -232,6 +304,132 @@ impl ProviderManager {
         }
     }
 
+    /// Automatically detects the best configured AI provider (or uses `preferred_provider_id`),
+    /// discovers live models, and assigns optimal role-matched models to every agent with zero manual setup.
+    pub async fn auto_configure_agents(
+        &self,
+        preferred_provider_id: Option<&str>,
+    ) -> AppResult<AutoConfigReport> {
+        let providers = self.db.list_providers()?;
+
+        let target = if let Some(pid) = preferred_provider_id.filter(|s| !s.trim().is_empty()) {
+            providers
+                .iter()
+                .find(|p| p.id == pid)
+                .cloned()
+                .ok_or_else(|| AppError::NotFound(format!("Provider '{}' not found", pid)))?
+        } else {
+            let priority = [
+                "prov-kilo-gateway",
+                "prov-opencode-gateway",
+                "prov-openrouter",
+                "prov-gemini",
+                "prov-openai",
+                "prov-anthropic",
+            ];
+            let mut chosen: Option<ProviderConfig> = None;
+            for pid in priority {
+                if let Some(p) = providers.iter().find(|p| p.id == pid && p.has_api_key) {
+                    chosen = Some(p.clone());
+                    break;
+                }
+            }
+            if chosen.is_none() {
+                chosen = providers
+                    .iter()
+                    .find(|p| !p.is_agent_runtime && !p.is_local && p.has_api_key)
+                    .cloned();
+            }
+            if chosen.is_none() {
+                chosen = providers
+                    .iter()
+                    .find(|p| p.id == "prov-ollama")
+                    .cloned();
+            }
+            chosen.ok_or_else(|| {
+                AppError::Provider(
+                    "No configured provider found. Save an API key for Kilo Code Gateway, OpenCode Gateway, OpenRouter, Gemini, OpenAI, or Anthropic first.".into(),
+                )
+            })?
+        };
+
+        let health = self.test_and_discover(&target.id).await.ok();
+        let mut models = health
+            .as_ref()
+            .filter(|h| h.ok && !h.discovered_models.is_empty())
+            .map(|h| h.discovered_models.clone())
+            .unwrap_or_else(|| target.available_models.clone());
+
+        if models.is_empty() && !target.default_model.trim().is_empty() {
+            models.push(target.default_model.clone());
+        }
+        let fallback_model = models
+            .first()
+            .cloned()
+            .unwrap_or_else(|| target.default_model.clone());
+
+        let pick_model = |hints: &[&str]| -> String {
+            for hint in hints {
+                if let Some(found) = models
+                    .iter()
+                    .find(|m| m.to_lowercase().contains(&hint.to_lowercase()))
+                {
+                    return found.clone();
+                }
+            }
+            fallback_model.clone()
+        };
+
+        let mut agents = self.db.list_agents()?;
+        let mut assignments = Vec::new();
+
+        for agent in &mut agents {
+            let role_l = format!("{} {}", agent.id, agent.role).to_lowercase();
+            let chosen_model = if role_l.contains("coder") || role_l.contains("engineer") {
+                pick_model(&["coder", "claude", "sonnet", "gpt-4o", "qwen", "deepseek", "auto"])
+            } else if role_l.contains("analyst") || role_l.contains("research") {
+                pick_model(&["pro", "r1", "sonnet", "claude", "gpt-4o", "gemini", "auto"])
+            } else if role_l.contains("browser") || role_l.contains("planner") {
+                pick_model(&["flash", "mini", "nano", "haiku", "auto-free", "gpt-4o", "auto"])
+            } else {
+                pick_model(&["auto-free", "sonnet", "gpt-4o", "gemini-2.5", "flash", "nano", "auto"])
+            };
+
+            agent.provider_id = target.id.clone();
+            agent.model_id = chosen_model.clone();
+            self.db.upsert_agent(agent)?;
+            assignments.push(AutoConfigAssignment {
+                agent_id: agent.id.clone(),
+                agent_name: agent.name.clone(),
+                provider_id: target.id.clone(),
+                model_id: chosen_model,
+            });
+        }
+
+        let _ = self.db.record_audit(
+            "user",
+            "local-user",
+            "agents.auto_configure",
+            &target.name,
+            "allowed",
+            &format!(
+                "Auto-configured {} agents using {} ({} models available)",
+                assignments.len(),
+                target.name,
+                models.len()
+            ),
+        );
+
+        Ok(AutoConfigReport {
+            provider_id: target.id,
+            provider_name: target.name,
+            updated_agents: assignments.len(),
+            discovered_models: models,
+            assignments,
+        })
+    }
+
+    /// Sends a chat completion request to any configured BYOK provider or coding agent runtime.
     pub async fn complete(
         &self,
         provider_id: &str,
@@ -268,7 +466,7 @@ impl ProviderManager {
         let key = self.vault.get_secret(&Self::vault_key_for_provider(&provider.id))?;
         if !provider.is_local && key.as_deref().unwrap_or("").is_empty() {
             return Err(AppError::Provider(format!(
-                "No API key configured for {}. Add your key in Providers settings.",
+                "No API key configured for {}. Add your key in AI Providers.",
                 provider.name
             )));
         }
@@ -419,8 +617,7 @@ impl ProviderManager {
                 String::from_utf8_lossy(&out.stderr)
             ))),
             Err(_) => Err(AppError::Provider(
-                "Kilo Code CLI is not installed in PATH. Install Kilo Code or switch this agent to a BYOK provider."
-                    .into(),
+                "Kilo Code CLI is not installed in PATH. Switch this agent to Kilo Code Gateway for instant API access.".into(),
             )),
         }
     }
@@ -455,8 +652,7 @@ impl ProviderManager {
                 String::from_utf8_lossy(&out.stderr)
             ))),
             Err(_) => Err(AppError::Provider(
-                "OpenCode CLI is not installed in PATH. Install OpenCode or switch this agent to a BYOK provider."
-                    .into(),
+                "OpenCode CLI is not installed in PATH. Switch this agent to OpenCode Gateway (Zen) for instant API access.".into(),
             )),
         }
     }
