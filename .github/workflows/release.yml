@@ -1,0 +1,63 @@
+name: Build & Release Aether Desk
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            target: windows
+          - platform: ubuntu-22.04
+            target: linux
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux Tauri dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Build Tauri desktop application
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tagName: v1.0.0
+          releaseName: 'Aether Desk v1.0.0'
+          releaseBody: |
+            ## Aether Desk v1.0.0
+            - **Rust-First Multi-Agent Desktop Workspace** (Tauri 2 + Svelte + TypeScript + SQLite WAL)
+            - **Per-Agent Dedicated Persistent Browsers**: Every agent can own its own isolated Chromium profile or attach to authorized shared sessions (Isolated, Shared Session, Shared Auth / Isolated Tabs, Read-Only)
+            - **BYOK & Coding Runtimes**: OpenRouter, OpenAI, Anthropic, Google Gemini, Ollama, Kilo Code, and OpenCode
+            - **Built-in MCP Server & Gateway**: Local JSON-RPC 2.0 server on `http://127.0.0.1:7337/mcp` with 5-tier permission enforcement and audit logs
+            - **OS Credential Vault**: Windows Credential Manager / macOS Keychain / Linux Secret Service + AES-256-GCM fallback
+            - **Native In-App Updater**: Checks GitHub Releases, downloads OS-matched installers with progress, and updates without touching browser profiles
+          releaseDraft: false
+          prerelease: false
