@@ -49,15 +49,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/desktop
-          tagName: v1.0.0
-          releaseName: 'Aether Desk v1.0.0'
+          tagName: v1.1.0
+          releaseName: 'Aether Desk v1.1.0'
           releaseBody: |
-            ## Aether Desk v1.0.0
-            - **Rust-First Multi-Agent Desktop Workspace** (Tauri 2 + Svelte + TypeScript + SQLite WAL)
-            - **Per-Agent Dedicated Persistent Browsers**: Every agent can own its own isolated Chromium profile or attach to authorized shared sessions (Isolated, Shared Session, Shared Auth / Isolated Tabs, Read-Only)
-            - **BYOK & Coding Runtimes**: OpenRouter, OpenAI, Anthropic, Google Gemini, Ollama, Kilo Code, and OpenCode
-            - **Built-in MCP Server & Gateway**: Local JSON-RPC 2.0 server on `http://127.0.0.1:7337/mcp` with 5-tier permission enforcement and audit logs
-            - **OS Credential Vault**: Windows Credential Manager / macOS Keychain / Linux Secret Service + AES-256-GCM fallback
-            - **Native In-App Updater**: Checks GitHub Releases, downloads OS-matched installers with progress, and updates without touching browser profiles
+            ## Aether Desk v1.1.0
+            - **Embedded In-App Live Browsers**: Runs persistent per-agent headless Chromium via CDP with live interactive viewports (click, type, scroll, back/forward/reload, full-screen modal) directly inside Aether Desk — no external Chrome windows popping up
+            - **Kilo Code Gateway & OpenCode Gateway**: First-class BYOK gateway providers with editable endpoints, live `/models` discovery, and encrypted OS vault storage
+            - **Auto-Configure All Agents + Per-Agent Model Picker**: One-click automatic model assignment across all agents from your active providers, plus full per-agent provider/model/thinking/permission editor
+            - **Custom MCP Server Manager**: Add, test, toggle, and delete your own HTTP, SSE, or Stdio MCP servers alongside the built-in MCP server (`:7337`)
+            - **Enhanced Command Center UI**: Top active-agent status pills, interactive 2x2 embedded browser grid, and fixed card wrapping/layout
           releaseDraft: false
           prerelease: false

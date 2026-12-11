@@ -1,27 +1,53 @@
-export type PermissionLevel =
-  | 'conversation_only'
-  | 'read_only'
-  | 'browser_interaction'
-  | 'workspace_write'
-  | 'sensitive_with_approval';
+export type ThinkingMode = 'fast' | 'balanced' | 'deep';
+export type SessionSharingMode = 'isolated' | 'shared_session' | 'shared_auth_isolated_tabs' | 'read_only';
+export type AgentStatus = 'idle' | 'planning' | 'running' | 'waiting_approval' | 'completed' | 'failed';
+export type ProviderKind = 'open_router' | 'open_ai' | 'anthropic' | 'gemini' | 'ollama' | 'kilo_code' | 'open_code' | 'custom_open_ai';
 
-export type ThinkingMode = 'instant' | 'balanced' | 'deep' | 'maximum';
+export type BrowserAction =
+  | { kind: 'click'; x_ratio: number; y_ratio: number }
+  | { kind: 'type_text'; text: string }
+  | { kind: 'press_key'; key: string }
+  | { kind: 'scroll'; delta_y: number }
+  | { kind: 'back' }
+  | { kind: 'forward' }
+  | { kind: 'reload' };
 
-export type SessionSharingMode =
-  | 'isolated'
-  | 'shared_session'
-  | 'shared_auth_isolated_tabs'
-  | 'read_only';
+export interface SystemStatus {
+  app_version: string;
+  data_dir: string;
+  detected_browser: string | null;
+  mcp_server_url: string;
+  active_browsers: number;
+  total_agents: number;
+}
 
-export type AgentStatus =
-  | 'idle'
-  | 'thinking'
-  | 'running'
-  | 'waiting'
-  | 'needs_approval'
-  | 'paused'
-  | 'completed'
-  | 'failed';
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  default_provider_id: string | null;
+  created_at: string;
+}
+
+export interface Conversation {
+  id: string;
+  project_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversation_id: string;
+  role: string;
+  agent_id: string | null;
+  agent_name: string | null;
+  content: string;
+  thinking_summary: string | null;
+  model_used: string | null;
+  created_at: string;
+}
 
 export interface AgentConfig {
   id: string;
@@ -34,7 +60,7 @@ export interface AgentConfig {
   model_id: string;
   temperature: number;
   thinking_mode: ThinkingMode;
-  permission_level: PermissionLevel;
+  permission_level: number;
   browser_profile_id: string;
   session_sharing_mode: SessionSharingMode;
   allowed_domains: string[];
@@ -78,7 +104,7 @@ export interface BrowserInstanceInfo {
 export interface ProviderConfig {
   id: string;
   name: string;
-  kind: string;
+  kind: ProviderKind;
   base_url: string;
   default_model: string;
   available_models: string[];
@@ -97,6 +123,21 @@ export interface ProviderHealth {
   discovered_models: string[];
 }
 
+export interface AutoConfigAssignment {
+  agent_id: string;
+  agent_name: string;
+  provider_id: string;
+  model_id: string;
+}
+
+export interface AutoConfigReport {
+  provider_id: string;
+  provider_name: string;
+  updated_agents: number;
+  discovered_models: string[];
+  assignments: AutoConfigAssignment[];
+}
+
 export interface McpServerConfig {
   id: string;
   name: string;
@@ -110,37 +151,8 @@ export interface McpServerConfig {
 
 export interface McpToolSpec {
   name: string;
-  category: string;
   description: string;
-  min_permission: PermissionLevel;
-  requires_approval: boolean;
-}
-
-export interface Project {
-  id: string;
-  name: string;
-  description: string;
-  default_provider_id: string | null;
-  created_at: string;
-}
-
-export interface Conversation {
-  id: string;
-  project_id: string;
-  title: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ChatMessage {
-  id: string;
-  conversation_id: string;
-  role: string;
-  agent_id: string | null;
-  agent_name: string | null;
-  content: string;
-  plan_json: string | null;
-  created_at: string;
+  required_permission: number;
 }
 
 export interface CredentialMetadata {
@@ -155,13 +167,13 @@ export interface CredentialMetadata {
 
 export interface AuditLogEntry {
   id: string;
+  timestamp: string;
   actor_type: string;
   actor_id: string;
   action: string;
   resource: string;
   decision: string;
   details: string;
-  created_at: string;
 }
 
 export interface UpdateInfo {
@@ -170,17 +182,7 @@ export interface UpdateInfo {
   update_available: boolean;
   release_name: string;
   release_notes: string;
-  html_url: string;
   download_url: string | null;
   asset_name: string | null;
-  published_at: string | null;
-}
-
-export interface SystemStatus {
-  app_version: string;
-  data_dir: string;
-  detected_browser: string | null;
-  mcp_server_url: string;
-  active_browsers: number;
-  total_agents: number;
+  release_page_url: string;
 }

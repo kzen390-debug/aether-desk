@@ -3,6 +3,8 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AgentConfig,
   AuditLogEntry,
+  AutoConfigReport,
+  BrowserAction,
   BrowserInstanceInfo,
   BrowserProfile,
   ChatMessage,
@@ -73,6 +75,10 @@ export const api = {
     invoke<BrowserInstanceInfo>('launch_browser', { profileId, agentId, url }),
   navigateBrowser: (instanceId: string, url: string) =>
     invoke<BrowserInstanceInfo>('navigate_browser', { instanceId, url }),
+  captureBrowserFrame: (instanceId: string) =>
+    invoke<BrowserInstanceInfo>('capture_browser_frame', { instanceId }),
+  browserAction: (instanceId: string, action: BrowserAction) =>
+    invoke<BrowserInstanceInfo>('browser_action', { instanceId, action }),
   closeBrowser: (instanceId: string) => invoke<void>('close_browser', { instanceId }),
 
   listProviders: () => invoke<ProviderConfig[]>('list_providers'),
@@ -80,9 +86,13 @@ export const api = {
   saveProviderApiKey: (providerId: string, apiKey: string) =>
     invoke<void>('save_provider_api_key', { providerId, apiKey }),
   testProvider: (providerId: string) => invoke<ProviderHealth>('test_provider', { providerId }),
+  autoConfigureAgents: (preferredProviderId: string | null) =>
+    invoke<AutoConfigReport>('auto_configure_agents', { preferredProviderId }),
 
   listMcpServers: () => invoke<McpServerConfig[]>('list_mcp_servers'),
   saveMcpServer: (server: McpServerConfig) => invoke<McpServerConfig>('save_mcp_server', { server }),
+  deleteMcpServer: (serverId: string) => invoke<void>('delete_mcp_server', { serverId }),
+  testMcpServer: (serverId: string) => invoke<McpServerConfig>('test_mcp_server', { serverId }),
   listBuiltinMcpTools: () => invoke<McpToolSpec[]>('list_builtin_mcp_tools'),
 
   listCredentials: () => invoke<CredentialMetadata[]>('list_credentials'),
