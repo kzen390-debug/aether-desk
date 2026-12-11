@@ -1,0 +1,51 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/app-core",
+    "crates/database",
+    "crates/credential-vault",
+    "crates/browser-manager",
+    "crates/ai-providers",
+    "crates/mcp-gateway",
+    "crates/agent-orchestrator",
+    "crates/update-manager",
+    "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+authors = ["Roniel Vicente Dela Puerta <kzen390@gmail.com>"]
+license = "MIT"
+repository = "https://github.com/kzen390-debug/aether-desk"
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+keyring = "3"
+aes-gcm = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+semver = "1"
+dirs = "5"
+axum = "0.7"
+futures-util = "0.3"
+async-trait = "0.1"
+
+app-core = { path = "crates/app-core" }
+database = { path = "crates/database" }
+credential-vault = { path = "crates/credential-vault" }
+browser-manager = { path = "crates/browser-manager" }
+ai-providers = { path = "crates/ai-providers" }
+mcp-gateway = { path = "crates/mcp-gateway" }
+agent-orchestrator = { path = "crates/agent-orchestrator" }
+update-manager = { path = "crates/update-manager" }

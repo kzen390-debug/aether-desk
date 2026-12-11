@@ -1,0 +1,23 @@
+# Rust
+/target
+Cargo.lock
+**/*.rs.bk
+
+# Frontend / Node
+frontend/node_modules
+frontend/dist
+frontend/.svelte-kit
+*.log
+
+# Tauri
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/gen
+
+# Local data
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.local
+.DS_Store
+Thumbs.db
