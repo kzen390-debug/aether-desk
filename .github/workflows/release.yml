@@ -49,14 +49,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/desktop
-          tagName: v1.1.0
-          releaseName: 'Aether Desk v1.1.0'
+          tagName: v1.1.1
+          releaseName: 'Aether Desk v1.1.1'
           releaseBody: |
-            ## Aether Desk v1.1.0
-            - **Embedded In-App Live Browsers**: Runs persistent per-agent headless Chromium via CDP with live interactive viewports (click, type, scroll, back/forward/reload, full-screen modal) directly inside Aether Desk — no external Chrome windows popping up
-            - **Kilo Code Gateway & OpenCode Gateway**: First-class BYOK gateway providers with editable endpoints, live `/models` discovery, and encrypted OS vault storage
-            - **Auto-Configure All Agents + Per-Agent Model Picker**: One-click automatic model assignment across all agents from your active providers, plus full per-agent provider/model/thinking/permission editor
-            - **Custom MCP Server Manager**: Add, test, toggle, and delete your own HTTP, SSE, or Stdio MCP servers alongside the built-in MCP server (`:7337`)
-            - **Enhanced Command Center UI**: Top active-agent status pills, interactive 2x2 embedded browser grid, and fixed card wrapping/layout
+            ## Aether Desk v1.1.1 (UI Stylesheet Hotfix)
+            - Fixed broken layout in v1.1.0 caused by stylesheet path mismatch (`src/styles/app.css` vs `src/app.css`), restoring the full dark glassmorphic sidebar, top agent pills, 2x2 embedded in-app browser grid, and modals.
           releaseDraft: false
           prerelease: false
