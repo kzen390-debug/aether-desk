@@ -4,9 +4,9 @@
   "version": "1.0.0",
   "identifier": "com.aetherdesk.app",
   "build": {
-    "beforeDevCommand": "npm --prefix ../../../frontend run dev",
+    "beforeDevCommand": "npm --prefix ../../frontend run dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "npm --prefix ../../../frontend run build",
+    "beforeBuildCommand": "npm --prefix ../../frontend run build",
     "frontendDist": "../../../frontend/dist"
   },
   "app": {
